@@ -1,0 +1,30 @@
+
+[project]
+name = "whymighta-api"
+version = "0.1.0"
+requires-python = ">=3.13"
+
+dependencies = [
+    "fastapi>=0.135.3",
+    "pydantic>=2.12.5",
+    "pydantic-settings>=2.13.1",
+    "uvicorn>=0.42.0",
+    "cryptography>=51.0.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "httpx>=0.29.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath=["."]
+
+[tool.setuptools]
+packages = []
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
