@@ -1,4 +1,5 @@
 import logging
+from apps.secret_santa.service import SecretSantaService
 from fastapi import FastAPI, Response
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,6 +18,9 @@ def create_app() -> FastAPI:
         openapi_url=None if server_config.is_production else "/openapi.json"
     )
     app.state.server_config = server_config
+
+    # Add secret santa service
+    app.state.secret_santa = SecretSantaService(data_dir=server_config.DATA_DIR)
 
     # Add middleware
     app.add_middleware(
