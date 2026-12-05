@@ -1,0 +1,21 @@
+class SecretSantaError(Exception):
+    pass
+
+class InvalidJoinCodeError(SecretSantaError):
+    pass
+
+
+class SignupClosedError(SecretSantaError):
+    pass
+
+
+class NameTakenError(SecretSantaError):
+    pass
+
+
+class LockedOutError(SecretSantaError):
+    pass
+
+
+class InvalidCredentialError(SecretSantaError):
+    pass
