@@ -1,0 +1,88 @@
+name: Test, build and deploy whymighta-api to monobox
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v6
+
+    - name: Set up Python
+      uses: actions/setup-python@v6
+      with:
+        python-version: "3.14"
+
+    - name: Install dependencies
+      run: pip install .[dev]
+
+    - name: Run tests
+      run: pytest
+
+  deploy:
+    runs-on: ubuntu-24.04-arm
+    needs: test
+    permissions:
+      id-token: write
+      contents: read
+      packages: write
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v6
+
+    - name: Configure AWS Credentials
+      uses: aws-actions/configure-aws-credentials@v6
+      with:
+        role-to-assume: ${{ secrets.AWS_MONOBOX_ROLE_TO_ASSUME }}
+        aws-region: us-east-1
+
+    - name: Update SSM Parameters
+      run: |
+        aws ssm put-parameter --name "/whymighta-api/cors-origins" --value "${{ vars.WHYMIGHTA_API_CORS_ORIGINS }}" --type "String" --overwrite
+
+    - name: Log in to GHCR
+      uses: docker/login-action@v4
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Build and push image
+      uses: docker/build-push-action@v7
+      with:
+        context: .
+        push: true
+        tags: ghcr.io/jothamteshome/whymighta-api:latest
+
+    - name: Deploy on EC2
+      run: |
+        command_id=$(aws ssm send-command \
+          --instance-ids ${{ secrets.MONOBOX_EC2_INSTANCE_ID }} \
+          --document-name "AWS-RunShellScript" \
+          --parameters '{"commands":[
+            "git config --system --add safe.directory /opt/infra",
+            "git -C /opt/infra fetch origin main",
+            "git -C /opt/infra reset --hard origin/main",
+            "bash /opt/infra/compose/monobox/scripts/setup-instance.sh",
+            "bash -c \". /etc/profile.d/init-env.sh && cd /opt/infra/compose/monobox && docker compose pull whymighta-api && docker compose up -d --no-deps whymighta-api && docker image prune -f\""
+          ]}' \
+          --comment "Deploy whymighta-api" \
+          --query "Command.CommandId" \
+          --output text)
+
+        aws ssm wait command-executed \
+          --command-id "$command_id" \
+          --instance-id ${{ secrets.MONOBOX_EC2_INSTANCE_ID }}
+
+        aws ssm get-command-invocation \
+          --command-id "$command_id" \
+          --instance-id ${{ secrets.MONOBOX_EC2_INSTANCE_ID }} \
+          --query "StandardOutputContent" \
+          --output text
