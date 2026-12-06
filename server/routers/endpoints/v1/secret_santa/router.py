@@ -124,3 +124,20 @@ def me(
         name=me_response.name,
         address=me_response.address
     )
+
+
+@secret_santa_router.put("/me/address", response_model=responses.MeResponse)
+def update_address(
+    body: requests.UpdateAddressRequest,
+    participant_id: str = Depends(current_participant),
+    service: "SecretSantaService" = Depends(get_secret_santa),
+) -> responses.MeResponse:
+    try:
+        me_response = service.update_address(participant_id=participant_id, address=body.address)
+
+        return responses.MeResponse(
+            name=me_response.name,
+            address=me_response.address
+        )
+    except errors.ParticipantNotFoundError:
+        raise HTTPException(status_code=401, detail="Not logged in")

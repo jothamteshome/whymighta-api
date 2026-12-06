@@ -150,3 +150,19 @@ class SecretSantaService:
                 name=participant.name,
                 address=participant.address
             )
+
+
+    def update_address(self, *, participant_id: str, address: str) -> participant_info.Me:
+        with self._mutate() as state:
+            participant = state.participants.get(participant_id)
+
+            if participant is None:
+                raise errors.ParticipantNotFoundError()
+
+            participant.address = address
+
+            return participant_info.Me(
+                name=participant.name,
+                address=participant.address
+            )
+            

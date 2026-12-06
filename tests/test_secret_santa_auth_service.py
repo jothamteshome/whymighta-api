@@ -128,3 +128,21 @@ def test_me_never_includes_the_password_hash(tmp_path):
 def test_me_for_a_missing_participant_is_none(tmp_path):
     service = SecretSantaService(data_dir=tmp_path)
     assert service.me(participant_id="missing") is None
+
+
+# ------------- Address -------------
+def test_address_change_survives_restart(tmp_path):
+    service = SecretSantaService(data_dir=tmp_path)
+    participant_id = service.participant_for_token(token=signup(service))
+
+    service.update_address(participant_id=participant_id, address="South Pole")
+
+    restarted = SecretSantaService(data_dir=tmp_path)
+    assert restarted.me(participant_id=participant_id).address == "South Pole"
+
+
+def test_address_change_for_a_missing_participant_raises(tmp_path):
+    service = SecretSantaService(data_dir=tmp_path)
+
+    with pytest.raises(errors.ParticipantNotFoundError):
+        service.update_address(participant_id="missing", address="South Pole")

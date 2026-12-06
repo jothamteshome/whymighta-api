@@ -168,3 +168,33 @@ def test_body_without_content_type_is_refused(client):
     response = client.post(f"{BASE}/login", content=f'{{"name": "Rudolph", "password": "{PASSWORD}"}}')
 
     assert response.status_code == 422
+
+
+# ------------- Address -------------
+def test_update_address_returns_and_keeps_the_new_address(client):
+    signup(client)
+
+    response = client.put(f"{BASE}/me/address", json={"address": "  South Pole  "})
+
+    assert response.status_code == 200
+    assert response.json() == {"name": "Rudolph", "address": "South Pole"}
+    assert client.get(f"{BASE}/me").json()["address"] == "South Pole"
+
+
+@pytest.mark.parametrize("address", ["", "   ", "x" * 501])
+def test_update_address_refuses_out_of_range_values(client, address):
+    signup(client)
+
+    assert client.put(f"{BASE}/me/address", json={"address": address}).status_code == 422
+
+
+def test_update_address_needs_a_login(client):
+    assert client.put(f"{BASE}/me/address", json={"address": "South Pole"}).status_code == 401
+
+
+def test_update_address_after_removal_is_401(client):
+    signup(client)
+    with client.app.state.secret_santa._mutate() as state:
+        state.participants.clear()
+
+    assert client.put(f"{BASE}/me/address", json={"address": "South Pole"}).status_code == 401

@@ -19,3 +19,6 @@ class LockedOutError(SecretSantaError):
 
 class InvalidCredentialError(SecretSantaError):
     pass
+
+class ParticipantNotFoundError(SecretSantaError):
+    pass
