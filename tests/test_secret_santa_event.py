@@ -1,10 +1,10 @@
-from apps.secret_santa.models.participant import Participant
+from apps.secret_santa import models
 from datetime import date
 
 def add_participant(service, participant_id: str, name: str) -> None:
     # TODO: Replace with signup endpoint once it exists
     with service._mutate() as state:
-        state.participants[participant_id] = Participant(
+        state.participants[participant_id] = models.Participant(
             id=participant_id, name=name, password_hash="not-a-real-hash", address="North Pole"
         )
 

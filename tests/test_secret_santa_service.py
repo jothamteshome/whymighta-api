@@ -1,12 +1,12 @@
 import pytest
-from apps.secret_santa.models.participant import Participant
+from apps.secret_santa import models
 from apps.secret_santa.service import SecretSantaService
 from cryptography.fernet import Fernet, InvalidToken
 from pydantic import ValidationError
 
 def add_participant(service, participant_id="p1", name="Rudolph", address="North Pole"):
     with service._mutate() as state:
-        state.participants[participant_id] = Participant(
+        state.participants[participant_id] = models.Participant(
             id=participant_id, name=name, password_hash="not-a-real-hash", address=address
         )
 

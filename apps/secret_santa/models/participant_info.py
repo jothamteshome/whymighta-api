@@ -1,5 +1,5 @@
 from pydantic import BaseModel
 
-class Me(BaseModel):
+class ParticipantInfo(BaseModel):
     name: str
     address: str

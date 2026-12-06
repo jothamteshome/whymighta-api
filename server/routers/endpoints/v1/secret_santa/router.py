@@ -115,14 +115,14 @@ def me(
     participant_id: str = Depends(current_participant),
     service: "SecretSantaService" = Depends(get_secret_santa),
 ) -> responses.MeResponse:
-    me_response = service.me(participant_id=participant_id)
+    participant_info = service.me(participant_id=participant_id)
 
-    if me_response is None:
+    if participant_info is None:
         raise HTTPException(status_code=401)
 
     return responses.MeResponse(
-        name=me_response.name,
-        address=me_response.address
+        name=participant_info.name,
+        address=participant_info.address
     )
 
 
@@ -133,11 +133,11 @@ def update_address(
     service: "SecretSantaService" = Depends(get_secret_santa),
 ) -> responses.MeResponse:
     try:
-        me_response = service.update_address(participant_id=participant_id, address=body.address)
+        participant_info = service.update_address(participant_id=participant_id, address=body.address)
 
         return responses.MeResponse(
-            name=me_response.name,
-            address=me_response.address
+            name=participant_info.name,
+            address=participant_info.address
         )
     except errors.ParticipantNotFoundError:
         raise HTTPException(status_code=401, detail="Not logged in")

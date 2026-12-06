@@ -1,18 +1,13 @@
 import hmac
+import secrets
 import threading
 import uuid
 from apps.secret_santa.config import SecretSantaConfig
 from apps.secret_santa import errors
-from apps.secret_santa.models import (
-    event_summary,
-    participant,
-    participant_info,
-    session,
-    state,
-)
+from apps.secret_santa import models
 from collections.abc import Generator
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from utils import security, snapshot
 
@@ -27,24 +22,24 @@ class SecretSantaService:
         )
 
         data = self.snapshot.load()
-        self.state = state.State.model_validate(data) if data is not None else state.State()
+        self.state = models.State.model_validate(data) if data is not None else models.State()
 
-        self.sessions: dict[str, session.Session] = {}
+        self.sessions: dict[str, models.Session] = {}
         self.login_attempts: dict[str, tuple[int, datetime | None]] = {}
 
         self.dummy_hash = security.hash_password(password=security.new_token())
 
 
     @contextmanager
-    def _mutate(self) -> Generator[state.State]:
+    def _mutate(self) -> Generator[models.State]:
         with self.lock:
             yield self.state
             self.snapshot.save(data=self.state.model_dump(mode="json"))
 
 
-    def event_summary(self) -> event_summary.EventSummary:
+    def event_summary(self) -> models.EventSummary:
         with self.lock:
-            return event_summary.EventSummary(
+            return models.EventSummary(
                 settings=self.state.event.model_copy(),
                 signup_open=self.state.assignments is None,
                 participant_count=len(self.state.participants)
@@ -53,14 +48,26 @@ class SecretSantaService:
 
     def _create_session(self, *, participant_id: str) -> str:
         # Call this while holding self.lock
-
         token = security.new_token()
-        self.sessions[security.hash_token(token=token)] = session.Session(
+        self.sessions[security.hash_token(token=token)] = models.Session(
             participant_id=participant_id,
             expires_at=datetime.now(timezone.utc) + timedelta(days=7),
         )
 
         return token
+
+
+    def _end_sessions_for(self, *, participant_id: str) -> None:
+        # Call this while holding self.lock
+        remaining = {}
+
+        for token_hash, session in self.sessions.items():
+            if session.participant_id == participant_id:
+                continue
+
+            remaining[token_hash] = session
+
+        self.sessions = remaining
 
 
     def signup(self, *, join_code: str, name: str, password: str, address: str) -> str:
@@ -80,7 +87,7 @@ class SecretSantaService:
                     raise errors.NameTakenError()
 
             participant_id = str(uuid.uuid4())
-            state.participants[participant_id] = participant.Participant(
+            state.participants[participant_id] = models.Participant(
                 id=participant_id,
                 name=name,
                 password_hash=hashed_password,
@@ -139,20 +146,20 @@ class SecretSantaService:
             self.sessions.pop(security.hash_token(token=token), None)
 
 
-    def me(self, *, participant_id: str) -> participant_info.Me | None:
+    def me(self, *, participant_id: str) -> models.ParticipantInfo | None:
         with self.lock:
             participant = self.state.participants.get(participant_id)
 
             if participant is None:
                 return None
 
-            return participant_info.Me(
+            return models.ParticipantInfo(
                 name=participant.name,
                 address=participant.address
             )
 
 
-    def update_address(self, *, participant_id: str, address: str) -> participant_info.Me:
+    def update_address(self, *, participant_id: str, address: str) -> models.ParticipantInfo:
         with self._mutate() as state:
             participant = state.participants.get(participant_id)
 
@@ -161,8 +168,52 @@ class SecretSantaService:
 
             participant.address = address
 
-            return participant_info.Me(
+            return models.ParticipantInfo(
                 name=participant.name,
                 address=participant.address
             )
-            
+
+
+    def remove_participant(self, *, participant_id: str) -> None:
+        with self._mutate() as state:
+            if state.assignments is not None:
+                raise errors.AlreadyDrawnError()
+            if state.participants.pop(participant_id, None) is None:
+                raise errors.ParticipantNotFoundError()
+            self._end_sessions_for(participant_id=participant_id)
+
+
+    def reset_password(self, *, participant_id: str) -> str:
+        temporary_password = secrets.token_urlsafe(16)
+        new_hash = security.hash_password(password=temporary_password)
+
+        with self._mutate() as state:
+            participant = state.participants.get(participant_id)
+            if participant is None:
+                raise errors.ParticipantNotFoundError()
+            participant.password_hash = new_hash
+            self._end_sessions_for(participant_id=participant_id)
+            self.login_attempts.pop(participant.name.casefold(), None)
+
+        return temporary_password
+
+
+    def list_participants(self) -> list[models.ParticipantSummary]:
+        with self.lock:
+            participant_summaries = []
+
+            for participant in self.state.participants.values():
+                participant_summaries.append(
+                    models.ParticipantSummary(
+                        id=participant.id,
+                        name=participant.name
+                    )
+                )
+
+            return participant_summaries
+
+
+    def set_event(self, *, budget: int | None, ship_by: date | None) -> None:
+        with self._mutate() as state:
+            state.event.budget = budget
+            state.event.ship_by = ship_by
