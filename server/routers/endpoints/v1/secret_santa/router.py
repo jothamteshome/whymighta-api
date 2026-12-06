@@ -5,10 +5,13 @@ from dtos.secret_santa import (
 )
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 from server.routers.dependencies import (
-    current_participant,
-    get_secret_santa, 
     get_server_config, 
-    no_store
+    no_store,
+)
+from server.routers.endpoints.v1.secret_santa.dependencies import (
+    current_participant,
+    get_secret_santa,
+    require_admin
 )
 from typing import Annotated, TYPE_CHECKING
 
@@ -17,6 +20,8 @@ if TYPE_CHECKING:
     from server.config import ServerConfig
 
 secret_santa_router = APIRouter(dependencies=[Depends(no_store)])
+secret_santa_admin_router = APIRouter(dependencies=[Depends(require_admin)])
+secret_santa_router.include_router(secret_santa_admin_router, prefix="/admin")
 
 
 SESSION_COOKIE = "ss_session"
@@ -141,3 +146,56 @@ def update_address(
         )
     except errors.ParticipantNotFoundError:
         raise HTTPException(status_code=401, detail="Not logged in")
+
+
+@secret_santa_admin_router.get("/participants", response_model=list[responses.ParticipantSummaryResponse])
+def list_participants(
+    service: "SecretSantaService" = Depends(get_secret_santa),
+) -> list[responses.ParticipantSummaryResponse]:
+    participants = service.list_participants()
+    participant_summaries = []
+
+    for participant in participants:
+        participant_summaries.append(
+            responses.ParticipantSummaryResponse(
+                id=participant.id,
+                name=participant.name
+            )
+        )
+
+    return participant_summaries
+
+
+@secret_santa_admin_router.delete("/participants/{participant_id}", status_code=204)
+def remove_participant(
+    participant_id: str,
+    service: "SecretSantaService" = Depends(get_secret_santa),
+) -> None:
+    try:
+        service.remove_participant(participant_id=participant_id)
+    except errors.ParticipantNotFoundError:
+        raise HTTPException(status_code=404, detail="Participant not found")
+    except errors.AlreadyDrawnError:
+        raise HTTPException(status_code=409, detail="The drawing has already occurred")
+
+
+@secret_santa_admin_router.post("/participants/{participant_id}/reset-password", response_model=responses.TemporaryPasswordResponse)
+def reset_participant_password(
+    participant_id: str,
+    service: "SecretSantaService" = Depends(get_secret_santa),
+) -> responses.TemporaryPasswordResponse:
+    try:
+        temporary_password = service.reset_password(participant_id=participant_id)
+        return responses.TemporaryPasswordResponse(
+            temporary_password=temporary_password
+        )
+    except errors.ParticipantNotFoundError:
+        raise HTTPException(status_code=404, detail="Participant not found")
+
+
+@secret_santa_admin_router.put("/event", status_code=204)
+def update_event(
+    body: requests.UpdateEventRequest,
+    service: "SecretSantaService" = Depends(get_secret_santa),
+) -> None:
+    service.set_event(budget=body.budget, ship_by=body.ship_by)
