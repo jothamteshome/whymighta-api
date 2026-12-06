@@ -19,7 +19,7 @@ services:
       - DATA_DIR=/data
     env_file: .env
     ports:
-      - "8111:8000"
+      - "9800:8000"
     volumes:
       - whymighta_api_data:/data
     healthcheck:
