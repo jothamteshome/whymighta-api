@@ -30,6 +30,7 @@ services:
 
 volumes:
   whymighta_api_data:
+    name: whymighta_api_data
 
 
 networks:
