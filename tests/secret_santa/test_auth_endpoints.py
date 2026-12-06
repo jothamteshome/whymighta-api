@@ -27,7 +27,7 @@ def test_signup_logs_you_in(client):
     response = client.get(f"{BASE}/me")
 
     assert response.status_code == 200
-    assert response.json() == {"name": "Rudolph", "address": "North Pole"}
+    assert response.json() == {"name": "Rudolph", "address": "North Pole", "recipient": None}
     assert response.headers["cache-control"] == "no-store"
 
 
@@ -177,7 +177,7 @@ def test_update_address_returns_and_keeps_the_new_address(client):
     response = client.put(f"{BASE}/me/address", json={"address": "  South Pole  "})
 
     assert response.status_code == 200
-    assert response.json() == {"name": "Rudolph", "address": "South Pole"}
+    assert response.json() == {"name": "Rudolph", "address": "South Pole", "recipient": None}
     assert client.get(f"{BASE}/me").json()["address"] == "South Pole"
 
 

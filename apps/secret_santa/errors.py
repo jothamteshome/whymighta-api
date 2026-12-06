@@ -27,3 +27,7 @@ class ParticipantNotFoundError(SecretSantaError):
 
 class AlreadyDrawnError(SecretSantaError):
     pass
+
+
+class NotEnoughParticipantsError(SecretSantaError):
+    pass

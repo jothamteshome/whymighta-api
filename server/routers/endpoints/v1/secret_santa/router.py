@@ -1,4 +1,4 @@
-from apps.secret_santa import errors
+from apps.secret_santa import errors, models
 from dtos.secret_santa import (
     requests,
     responses
@@ -119,16 +119,13 @@ def logout(
 def me(
     participant_id: str = Depends(current_participant),
     service: "SecretSantaService" = Depends(get_secret_santa),
-) -> responses.MeResponse:
+) -> models.ParticipantInfo:
     participant_info = service.me(participant_id=participant_id)
 
     if participant_info is None:
         raise HTTPException(status_code=401)
 
-    return responses.MeResponse(
-        name=participant_info.name,
-        address=participant_info.address
-    )
+    return participant_info
 
 
 @secret_santa_router.put("/me/address", response_model=responses.MeResponse)
@@ -136,14 +133,9 @@ def update_address(
     body: requests.UpdateAddressRequest,
     participant_id: str = Depends(current_participant),
     service: "SecretSantaService" = Depends(get_secret_santa),
-) -> responses.MeResponse:
+) -> models.ParticipantInfo:
     try:
-        participant_info = service.update_address(participant_id=participant_id, address=body.address)
-
-        return responses.MeResponse(
-            name=participant_info.name,
-            address=participant_info.address
-        )
+        return service.update_address(participant_id=participant_id, address=body.address)
     except errors.ParticipantNotFoundError:
         raise HTTPException(status_code=401, detail="Not logged in")
 
@@ -151,19 +143,8 @@ def update_address(
 @secret_santa_admin_router.get("/participants", response_model=list[responses.ParticipantSummaryResponse])
 def list_participants(
     service: "SecretSantaService" = Depends(get_secret_santa),
-) -> list[responses.ParticipantSummaryResponse]:
-    participants = service.list_participants()
-    participant_summaries = []
-
-    for participant in participants:
-        participant_summaries.append(
-            responses.ParticipantSummaryResponse(
-                id=participant.id,
-                name=participant.name
-            )
-        )
-
-    return participant_summaries
+) -> list[models.ParticipantSummary]:
+    return service.list_participants()
 
 
 @secret_santa_admin_router.delete("/participants/{participant_id}", status_code=204)
@@ -199,3 +180,22 @@ def update_event(
     service: "SecretSantaService" = Depends(get_secret_santa),
 ) -> None:
     service.set_event(budget=body.budget, ship_by=body.ship_by)
+
+
+@secret_santa_admin_router.post("/draw", status_code=204)
+def drawing(
+    service: "SecretSantaService" = Depends(get_secret_santa),
+) -> None:
+    try:
+        service.draw()
+    except errors.AlreadyDrawnError:
+        raise HTTPException(status_code=409, detail="The drawing has already occurred")
+    except errors.NotEnoughParticipantsError:
+        raise HTTPException(status_code=409, detail="A drawing requires at least 3 participants.")
+
+
+@secret_santa_admin_router.delete("/draw", status_code=204)
+def reset_drawing(
+    service: "SecretSantaService" = Depends(get_secret_santa),
+) -> None:
+    service.reset_draw()

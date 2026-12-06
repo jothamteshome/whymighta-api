@@ -70,6 +70,21 @@ class SecretSantaService:
         self.sessions = remaining
 
 
+    def _recipient_info(self, *, participant_id: str) -> models.RecipientInfo | None:
+        # Call this while holding self.lock
+        recipient = None
+
+        if self.state.assignments is not None:
+            recipient_id = self.state.assignments.get(participant_id)
+            recipient_data = self.state.participants.get(recipient_id)
+            recipient = models.RecipientInfo(
+                name=recipient_data.name,
+                address=recipient_data.address
+            )
+
+        return recipient
+
+
     def signup(self, *, join_code: str, name: str, password: str, address: str) -> str:
         expected = self.config.JOIN_CODE.get_secret_value()
         
@@ -153,9 +168,12 @@ class SecretSantaService:
             if participant is None:
                 return None
 
+            recipient = self._recipient_info(participant_id=participant.id)
+
             return models.ParticipantInfo(
                 name=participant.name,
-                address=participant.address
+                address=participant.address,
+                recipient=recipient,
             )
 
 
@@ -167,10 +185,12 @@ class SecretSantaService:
                 raise errors.ParticipantNotFoundError()
 
             participant.address = address
+            recipient = self._recipient_info(participant_id=participant.id)
 
             return models.ParticipantInfo(
                 name=participant.name,
-                address=participant.address
+                address=participant.address,
+                recipient=recipient
             )
 
 
@@ -217,3 +237,23 @@ class SecretSantaService:
         with self._mutate() as state:
             state.event.budget = budget
             state.event.ship_by = ship_by
+
+
+    def draw(self) -> None:
+        with self._mutate() as state:
+            if state.assignments is not None:
+                raise errors.AlreadyDrawnError()
+            if len(state.participants) < 3:
+                raise errors.NotEnoughParticipantsError()
+
+            ids = [id for id in state.participants.keys()]
+            secrets.SystemRandom().shuffle(ids)
+
+            state.assignments = {}
+            for i in range(len(ids)):
+                state.assignments[ids[i]] = ids[(i+1) % len(ids)]
+
+
+    def reset_draw(self) -> None:
+        with self._mutate() as state:
+            state.assignments = None
